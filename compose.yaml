@@ -1,0 +1,116 @@
+services:
+  spark-submiter:
+    build: 
+      context: ./docker/spark
+    container_name: spark-submiter
+    networks:
+      spark_net:
+    depends_on:
+      spark-master:
+        condition: service_started
+      rest:
+        condition: service_started
+      create-bucket:
+        condition: service_completed_successfully
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+    command: ["sleep", "infinity"]
+    ports:
+      - 4040:4040
+    volumes:
+      - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
+  
+  spark-master:
+    build:
+      context: ./docker/spark
+    container_name: spark-master
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    environment:
+      SPARK_NO_DAEMONIZE: "true"
+    ports:
+      - 8080:8080
+      - 7077:7077
+    volumes:
+      - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
+    networks:
+      spark_net:
+
+  spark-worker:
+    build:
+      context: ./docker/spark
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    environment:
+      SPARK_NO_DAEMONIZE: "true"
+      SPARK_WORKER_CORES: "2"
+      SPARK_WORKER_MEMORY: "2g"
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+    depends_on:
+      spark-master:
+        condition: service_started
+      rest:
+        condition: service_started
+      create-bucket:
+        condition: service_completed_successfully
+    volumes:
+      - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
+    deploy:
+      replicas: 2
+    networks:
+      spark_net:
+
+  rest:
+    image: apache/iceberg-rest-fixture
+    container_name: iceberg-rest
+    networks:
+      spark_net:
+    ports:
+      - 8181:8181
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: ${AWS_REGION}
+      CATALOG_WAREHOUSE: s3://warehouse/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://object-store:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+
+  object-store:
+    image: rustfs/rustfs:1.0.7
+    container_name: object-store
+    environment:
+      RUSTFS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY}
+    networks:
+      spark_net:
+    ports:
+      - 9001:9001
+      - 9000:9000
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  create-bucket:
+    image: rustfs/rustfs:1.0.7
+    container_name: create-bucket
+    depends_on:
+      object-store:
+        condition: service_healthy
+    networks:
+      spark_net:
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - >-
+        curl -sf -o /dev/null --aws-sigv4 aws:amz:us-east-1:s3 --user ${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}
+        --head http://object-store:9000/warehouse ||
+        curl -sSf --aws-sigv4 aws:amz:us-east-1:s3 --user ${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}
+        -X PUT http://object-store:9000/warehouse
+networks:
+  spark_net:
+
