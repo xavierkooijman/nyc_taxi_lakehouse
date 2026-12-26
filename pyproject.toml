@@ -12,6 +12,7 @@ dev = [
     "pyspark==4.1.4",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
+    "types-pyyaml>=6.0.12.20261226",
 ]
 
 [tool.setuptools.packages.find]
