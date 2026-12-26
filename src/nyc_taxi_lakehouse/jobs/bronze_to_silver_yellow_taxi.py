@@ -1,3 +1,5 @@
+import argparse
+
 import yaml
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -42,11 +44,8 @@ def read_bronze_yellow_taxi(
 
     return spark.read.schema(BRONZE_YELLOW_TAXI).format("parquet").load(path)
 
-def read_bronze_taxi_zones(spark: SparkSession, storage_cfg: StorageConfig) -> DataFrame:
-
-    path = f"s3a://{storage_cfg.paths.bronze_taxi_zones}"
-
-    return spark.read.schema(TAXI_ZONES).format("parquet").load(path)
+def drop_columns(df: DataFrame) -> DataFrame:
+    return df.drop("request_source")
 
 def cast_and_rename(df: DataFrame) -> DataFrame:
     return (
@@ -66,13 +65,23 @@ def cast_and_rename(df: DataFrame) -> DataFrame:
         .withColumn("payment_type", F.col("payment_type").cast(IntegerType()))
     )
 
+def get_valid_location_ids(spark: SparkSession, storage_cfg: StorageConfig) -> list[int]:
+
+    path = f"s3a://{storage_cfg.paths.bronze_taxi_zones}"
+
+    zones = spark.read.schema(TAXI_ZONES).format("csv").load(path)
+    return [
+        row["LocationID"]
+        for row in zones.select("LocationID").distinct().collect()
+    ]
+
 def validate(
     df: DataFrame,
     location_ids: list[int],
     year: int,
     month: int,
     quality_thresholds: QualityThresholds,
-) -> tuple[DataFrame, DataFrame]:
+) -> DataFrame:
 
     required_columns = (
         F.col("pickup_datetime").isNotNull() 
@@ -96,8 +105,8 @@ def validate(
             & (F.col("passenger_count") <= quality_thresholds.max_passenger_count))
         )
         & (
-            F.col("trip_distance").isNull()
-            | F.col("trip_distance") > quality_thresholds.min_trip_distance_exclusive
+            F.col("trip_distance_miles").isNull()
+            | (F.col("trip_distance_miles") > quality_thresholds.min_trip_distance_exclusive)
         )
         & (F.col("extra").isNull() | (F.col("extra") >= quality_thresholds.min_extra))
         & (F.col("mta_tax").isNull() | (F.col("mta_tax") >= quality_thresholds.min_mta_tax))
@@ -131,13 +140,14 @@ def validate(
         )
     )
 
-    start_ts = F.make_timestamp(F.lit(year), F.lit(month), F.lit(1))
-    dropoff_limit_ts = F.date_add(F.add_months(start_ts, 1), 1)
+    start_ts = F.make_timestamp(F.lit(year), F.lit(month), F.lit(1), F.lit(0), F.lit(0), F.lit(0))
+    next_month_ts = F.add_months(start_ts, 1)
+    dropoff_limit_ts = F.date_add(next_month_ts, 1)
 
     temporal_columns_in_expected_values = (
         (F.col("dropoff_datetime") >= F.col("pickup_datetime"))
-        & (F.month("pickup_datetime") == month)
-        & (F.col("dropoff_datetime") >= start_ts)
+        & (F.col("pickup_datetime") >= start_ts)
+        & (F.col("pickup_datetime") < next_month_ts)
         & (F.col("dropoff_datetime") < dropoff_limit_ts)
     )
 
@@ -146,7 +156,7 @@ def validate(
         & F.col("dropoff_location_id").isin(location_ids)
     )
 
-    return df.filter(
+    valid_filters = (
         required_columns
         & categorical_columns_in_expected_values
         & numerical_columns_within_thresholds
@@ -154,11 +164,9 @@ def validate(
         & locations_exist
     )
 
-def get_location_ids(zones: DataFrame) -> list[int]:
-    return [
-        row["LocationID"]
-        for row in zones.select("LocationID").distinct().collect()
-    ]
+    valid_df = df.filter(valid_filters)
+
+    return valid_df
 
 def add_derived_columns(df: DataFrame, year: int, month: int) -> DataFrame:
 
@@ -194,16 +202,120 @@ def add_derived_columns(df: DataFrame, year: int, month: int) -> DataFrame:
         .withColumn(
             "tip_percentage",
             F.try_divide(
-                F.col("tip_amount"),
-                F.col("fare_amount") * 100
+                F.col("tip_amount") * 100,
+                F.col("fare_amount")
             )
         )
-        .withColumn(
-            "year",
-            F.lit(year)
-        )
-        .withColumn(
-            "month",
-            F.lit(month)
-        )
     )
+
+def write_to_silver(
+    spark: SparkSession,
+    df: DataFrame,
+    year: int,
+    month: int,
+) -> int:
+
+    spark.sql("CREATE NAMESPACE IF NOT EXISTS silver")
+    spark.sql("""
+        CREATE TABLE IF NOT EXISTS silver.yellow_taxi (
+            vendor_id INT,
+            pickup_datetime TIMESTAMP,
+            dropoff_datetime TIMESTAMP,
+            passenger_count INT,
+            trip_distance_miles DOUBLE,
+            rate_code_id INT,
+            store_and_fwd_flag STRING,
+            pickup_location_id INT,
+            dropoff_location_id INT,
+            payment_type INT,
+            fare_amount DOUBLE,
+            extra DOUBLE,
+            mta_tax DOUBLE,
+            tip_amount DOUBLE,
+            tolls_amount DOUBLE,
+            improvement_surcharge DOUBLE,
+            total_amount DOUBLE,
+            congestion_surcharge DOUBLE,
+            airport_fee DOUBLE,
+            cbd_congestion_fee DOUBLE,
+            trip_duration_minutes DOUBLE,
+            speed_mph DOUBLE,
+            fare_per_mile DOUBLE,
+            fare_per_minute DOUBLE,
+            tip_percentage DOUBLE
+        )
+        USING iceberg
+        PARTITIONED BY (
+            months(pickup_datetime)
+        )
+    """)
+
+    start_ts = F.make_timestamp(F.lit(year), F.lit(month), F.lit(1), F.lit(0), F.lit(0), F.lit(0))
+    next_month_ts = F.add_months(start_ts, 1)
+
+    condition = (
+        (F.col("pickup_datetime") >= start_ts)
+        & (F.col("pickup_datetime") < next_month_ts)
+    )
+
+    count = df.count()
+
+    df.writeTo("silver.yellow_taxi").overwrite(condition)
+
+    return count
+
+def main(year: int, month: int) -> None:
+    cfg = load_config()
+    storage_cfg = cfg.storage
+
+    spark = (
+        SparkSession.builder
+        .appName("NYC Taxi Pipeline")
+        .getOrCreate()
+    )
+
+    df = read_bronze_yellow_taxi(
+        spark,
+        year,
+        month,
+        storage_cfg
+    )
+
+    df = drop_columns(df)
+
+    casted_and_renamed_df = cast_and_rename(df)
+
+    valid_location_ids = get_valid_location_ids(
+        spark,
+        storage_cfg
+    )
+
+    valid_df = validate(
+        casted_and_renamed_df,
+        valid_location_ids,
+        year,
+        month,
+        cfg.silver.quality_thresholds
+    )
+
+    enriched_df = add_derived_columns(
+        valid_df,
+        year,
+        month,
+    )
+
+    count = write_to_silver(
+        spark,
+        enriched_df,
+        year,
+        month
+    )
+
+    spark.stop()
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Bronze to Silver job for NYC Yellow Taxi data")
+    parser.add_argument("--year", type=int, required=True, help="4-digit year (e.g. 2024)")
+    parser.add_argument("--month", type=int, required=True, help="Month 1-12")
+    args = parser.parse_args()
+    main(args.year, args.month)
