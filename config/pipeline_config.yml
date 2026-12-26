@@ -1,0 +1,21 @@
+storage:
+  paths:
+    bronze_yellow_taxi: bronze/yellow_taxi
+    bronze_taxi_zones: bronze/taxi_zones/taxi_zone_lookup.csv
+    silver_yellow_taxi: warehouse/silver/yellow_taxi
+
+silver:
+  quality_thresholds:
+    min_passenger_count: 1
+    max_passenger_count: 8
+    min_trip_distance_exclusive: 0
+    min_fare_amount_exclusive: 0
+    min_extra: 0
+    min_mta_tax: 0
+    min_tip_amount: 0
+    min_tolls_amount: 0
+    min_improvement_surcharge: 0
+    min_total_amount_exclusive: 0
+    min_congestion_surcharge: 0
+    min_airport_fee: 0
+    min_cbd_congestion_fee: 0

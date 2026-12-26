@@ -44,11 +44,11 @@
 
 | Rule ID | Column | Condition |
 |---|---|---|
-| DQ002 | tpep_pickup_datetime | NOT NULL |
-| DQ003 | tpep_dropoff_datetime | NOT NULL |
-| DQ004 | PULocationID | NOT NULL |
-| DQ005 | DOLocationID | NOT NULL |
-| DQ006 | fare_amount | NOT NULL |
+| DQ001 | tpep_pickup_datetime | NOT NULL |
+| DQ002 | tpep_dropoff_datetime | NOT NULL |
+| DQ003 | PULocationID | NOT NULL |
+| DQ004 | DOLocationID | NOT NULL |
+| DQ005 | fare_amount | NOT NULL |
 | DQ006 | VendorID | IN (1, 2, 6, 7) |
 | DQ007 | RatecodeID | IN (1, 2, 3, 4, 5, 6, 99) OR NULL |
 | DQ008 | store_and_fwd_flag | IN ('Y', 'N') OR NULL |
@@ -61,12 +61,13 @@
 | DQ015 | mta_tax | >= 0 |
 | DQ016 | tip_amount | >= 0 |
 | DQ017 | tolls_amount | >= 0 |
-| DQ017 | improvement_surcharge | >= 0 |
-| DQ018 | total_amount | > 0 |
-| DQ019 | congestion_surcharge | >= 0 |
-| DQ020 | airport_fee | >= 0 |
-| DQ021 | cbd_congestion_fee | >= 0 |
-| DQ022 | tpep_dropoff_datetime, tpep_pickup_datetime | dropoff >= pickup |
-| DQ023 | tpep_pickup_datetime | Within expected reporting period |
-| DQ025 | PULocationID | EXISTS in taxi zone lookup |
-| DQ026 | DOLocationID | EXISTS in taxi zone lookup |
+| DQ018 | improvement_surcharge | >= 0 |
+| DQ019 | total_amount | > 0 |
+| DQ020 | congestion_surcharge | >= 0 |
+| DQ021 | airport_fee | >= 0 |
+| DQ022 | cbd_congestion_fee | >= 0 |
+| DQ023 | tpep_dropoff_datetime, tpep_pickup_datetime | dropoff >= pickup |
+| DQ024 | tpep_pickup_datetime | Within expected reporting period |
+| DQ025 | tpep_dropoff_datetime | Within expected reporting period plus the first day of the next month |
+| DQ026 | PULocationID | EXISTS in taxi zone lookup |
+| DQ027 | DOLocationID | EXISTS in taxi zone lookup |
