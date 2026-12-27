@@ -1,37 +1,16 @@
 import argparse
 
-import yaml
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import IntegerType
 
-from nyc_taxi_lakehouse.models import (
-    PipelineConfig,
-    QualityThresholds,
-    SilverConfig,
-    StorageConfig,
-    StoragePaths,
-)
+from nyc_taxi_lakehouse.models.yellow_taxi import QualityConfig, StorageConfig, YellowTaxiConfig
 from nyc_taxi_lakehouse.schemas.yellow_taxi import (
     BRONZE_YELLOW_TAXI,
     TAXI_ZONES,
 )
+from nyc_taxi_lakehouse.utils.config import load_config
 
-
-def load_config() -> PipelineConfig:
-    with open("/app/config/pipeline_config.yml") as f:
-        config = yaml.safe_load(f)
-
-    return PipelineConfig(
-        storage=StorageConfig(
-            paths=StoragePaths(**config["storage"]["paths"])
-        ),
-        silver=SilverConfig(
-            quality_thresholds=QualityThresholds(
-                **config["silver"]["quality_thresholds"]
-            )
-        ),
-    )
 
 def read_bronze_yellow_taxi(
     spark: SparkSession,
@@ -80,8 +59,11 @@ def validate(
     location_ids: list[int],
     year: int,
     month: int,
-    quality_thresholds: QualityThresholds,
+    quality_config: QualityConfig,
 ) -> DataFrame:
+
+    quality_thresholds = quality_config.thresholds
+    categorical_values = quality_config.categorical_values
 
     required_columns = (
         F.col("pickup_datetime").isNotNull() 
@@ -92,10 +74,19 @@ def validate(
     )
 
     categorical_columns_in_expected_values = (
-        (F.col("vendor_id").isNull() | F.col("vendor_id").isin(1, 2, 6, 7)) 
-        & (F.col("rate_code_id").isNull() | F.col("rate_code_id").isin(1, 2, 3, 4, 5, 6, 99)) 
-        & (F.col("store_and_fwd_flag").isNull() | F.col("store_and_fwd_flag").isin("Y", "N")) 
-        & (F.col("payment_type").isNull() | F.col("payment_type").isin(0, 1, 2, 3, 4, 5, 6)) 
+        (F.col("vendor_id").isNull() | F.col("vendor_id").isin(categorical_values.vendor_id))
+        & (
+            F.col("rate_code_id").isNull()
+            | F.col("rate_code_id").isin(categorical_values.rate_code_id)
+        )
+        & (
+            F.col("store_and_fwd_flag").isNull()
+            | F.col("store_and_fwd_flag").isin(categorical_values.store_and_fwd_flag)
+        )
+        & (
+            F.col("payment_type").isNull()
+            | F.col("payment_type").isin(categorical_values.payment_type)
+        )
     )
 
     numerical_columns_within_thresholds = (
@@ -211,13 +202,16 @@ def add_derived_columns(df: DataFrame, year: int, month: int) -> DataFrame:
 def write_to_silver(
     spark: SparkSession,
     df: DataFrame,
+    table_name: str,
     year: int,
     month: int,
 ) -> int:
 
-    spark.sql("CREATE NAMESPACE IF NOT EXISTS silver")
-    spark.sql("""
-        CREATE TABLE IF NOT EXISTS silver.yellow_taxi (
+    namespace, _ = table_name.split(".")
+
+    spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {namespace}")
+    spark.sql(f"""
+        CREATE TABLE IF NOT EXISTS {table_name} (
             vendor_id INT,
             pickup_datetime TIMESTAMP,
             dropoff_datetime TIMESTAMP,
@@ -258,14 +252,18 @@ def write_to_silver(
         & (F.col("pickup_datetime") < next_month_ts)
     )
 
+    df = df.persist()
+
     count = df.count()
 
-    df.writeTo("silver.yellow_taxi").overwrite(condition)
+    df.writeTo(table_name).overwrite(condition)
+
+    df.unpersist()
 
     return count
 
 def main(year: int, month: int) -> None:
-    cfg = load_config()
+    cfg = load_config("yellow_taxi_config.yml", YellowTaxiConfig)
     storage_cfg = cfg.storage
 
     spark = (
@@ -295,7 +293,7 @@ def main(year: int, month: int) -> None:
         valid_location_ids,
         year,
         month,
-        cfg.silver.quality_thresholds
+        cfg.silver.quality
     )
 
     enriched_df = add_derived_columns(
@@ -307,6 +305,7 @@ def main(year: int, month: int) -> None:
     count = write_to_silver(
         spark,
         enriched_df,
+        storage_cfg.tables.silver_yellow_taxi,
         year,
         month
     )
