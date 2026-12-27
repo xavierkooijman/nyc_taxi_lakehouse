@@ -95,6 +95,7 @@ def validate(
             | ((F.col("passenger_count") >= quality_thresholds.min_passenger_count)
             & (F.col("passenger_count") <= quality_thresholds.max_passenger_count))
         )
+        & (F.col("fare_amount") > quality_thresholds.min_fare_amount_exclusive)
         & (
             F.col("trip_distance_miles").isNull()
             | (F.col("trip_distance_miles") > quality_thresholds.min_trip_distance_exclusive)
@@ -159,7 +160,7 @@ def validate(
 
     return valid_df
 
-def add_derived_columns(df: DataFrame, year: int, month: int) -> DataFrame:
+def add_derived_columns(df: DataFrame) -> DataFrame:
 
     return (
         df
