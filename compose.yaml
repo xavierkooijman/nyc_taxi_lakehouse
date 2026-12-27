@@ -24,6 +24,19 @@ services:
       - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
       - ./src:/app/src
       - ./config:/app/config
+  spark-tests:
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+      target: test
+    container_name: spark-tests
+    networks:
+      spark_net:
+    command: ["pytest", "-v", "tests/unit"]
+    volumes:
+      - ./src:/app/src
+      - ./tests:/app/tests
+      - ./config:/app/config
   
   spark-master:
     build: 

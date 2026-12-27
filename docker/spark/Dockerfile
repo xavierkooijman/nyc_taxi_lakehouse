@@ -52,3 +52,14 @@ COPY config/ /app/config
 RUN chown -R spark:spark /app
 
 USER spark
+
+# --- test ---
+FROM runtime AS test
+
+USER root
+
+RUN uv sync --locked --no-install-project --no-dev --group test
+
+ENV PYTHONPATH=/app/src:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
+
+USER spark
