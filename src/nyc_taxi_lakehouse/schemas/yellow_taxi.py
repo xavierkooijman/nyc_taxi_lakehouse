@@ -39,5 +39,5 @@ TAXI_ZONES = StructType([
     StructField("LocationID", IntegerType(), nullable=False),
     StructField("Borough", StringType(), nullable=False),
     StructField("Zone", StringType(), nullable=False),
-    StructField("service_zone", StringType(), nullable=True)
+    StructField("service_zone", StringType(), nullable=False)
 ])
