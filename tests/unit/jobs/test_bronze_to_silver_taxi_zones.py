@@ -1,6 +1,7 @@
 import pytest
 
 from nyc_taxi_lakehouse.jobs.bronze_to_silver_taxi_zones import (
+    add_derived_columns,
     rename,
     validate,
 )
@@ -116,3 +117,29 @@ def test_validate_rejects_null_values(spark, quality_config):
     result = validate(df, quality_config)
 
     assert result.count() == 0
+
+def test_add_derived_columns(spark):
+    data = [
+        (1,),
+        (132,),
+        (138,),
+        (2,),
+        (264,),
+    ]
+
+    df = spark.createDataFrame(data, ["location_id"])
+
+    result = add_derived_columns(df)
+
+    actual = [
+        (row.location_id, row.is_airport)
+        for row in result.collect()
+    ]
+
+    assert actual == [
+        (1, True),
+        (132, True),
+        (138, True),
+        (2, False),
+        (264, False),
+    ]

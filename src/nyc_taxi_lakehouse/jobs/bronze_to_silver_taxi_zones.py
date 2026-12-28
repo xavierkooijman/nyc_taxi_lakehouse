@@ -5,6 +5,8 @@ from nyc_taxi_lakehouse.models.taxi_zones import QualityConfig, StorageConfig, T
 from nyc_taxi_lakehouse.schemas.yellow_taxi import TAXI_ZONES
 from nyc_taxi_lakehouse.utils.config import load_config
 
+AIRPORT_LOCATION_IDS = [1, 132, 138]
+
 
 def read_bronze_taxi_zones(spark: SparkSession, storage_cfg: StorageConfig) -> DataFrame:
 
@@ -31,6 +33,16 @@ def validate(df: DataFrame, quality: QualityConfig) -> DataFrame:
 
     return valid_df
 
+def add_derived_columns(df: DataFrame) -> DataFrame:
+
+    return (
+        df
+        .withColumn(
+            "is_airport",
+            F.col("location_id").isin(AIRPORT_LOCATION_IDS)
+        )
+    )
+
 def write_to_silver(spark: SparkSession, df: DataFrame, table_name: str) -> int:
 
     namespace, _ = table_name.split(".")
@@ -41,7 +53,8 @@ def write_to_silver(spark: SparkSession, df: DataFrame, table_name: str) -> int:
             location_id INT,
             borough STRING,
             zone STRING,
-            service_zone STRING
+            service_zone STRING,
+            is_airport BOOLEAN
         )
         USING iceberg
     """)
@@ -71,7 +84,9 @@ def main():
 
     valid_df = validate(renamed_df, cfg.silver.quality)
 
-    count = write_to_silver(spark, valid_df, storage_cfg.tables.silver_taxi_zones)
+    enriched_df = add_derived_columns(valid_df)
+
+    count = write_to_silver(spark, enriched_df, storage_cfg.tables.silver_taxi_zones)
 
     spark.stop()
 
