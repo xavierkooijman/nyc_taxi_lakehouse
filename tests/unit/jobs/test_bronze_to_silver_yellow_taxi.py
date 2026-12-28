@@ -45,7 +45,7 @@ def quality_config():
         vendor_id=[1, 2],
         rate_code_id=[1, 2, 3, 4, 5, 6],
         store_and_fwd_flag=["Y", "N"],
-        payment_type=[1, 2, 3, 4, 5, 6],
+        payment_type_id=[1, 2, 3, 4, 5, 6],
     )
 
     return QualityConfig(
@@ -66,7 +66,7 @@ def taxi_schema():
         StructField("store_and_fwd_flag", StringType(), True),
         StructField("pickup_location_id", IntegerType(), True),
         StructField("dropoff_location_id", IntegerType(), True),
-        StructField("payment_type", IntegerType(), True),
+        StructField("payment_type_id", IntegerType(), True),
         StructField("fare_amount", DoubleType(), True),
         StructField("extra", DoubleType(), True),
         StructField("mta_tax", DoubleType(), True),
@@ -92,7 +92,7 @@ def valid_taxi_record():
         "store_and_fwd_flag": "N",
         "pickup_location_id": 1,
         "dropoff_location_id": 2,
-        "payment_type": 1,
+        "payment_type_id": 1,
         "fare_amount": 30.0,
         "extra": 0.0,
         "mta_tax": 0.0,
@@ -158,16 +158,18 @@ def test_cast_and_rename(spark):
     assert "VendorID" not in result.columns
     assert "tpep_pickup_datetime" not in result.columns
     assert "trip_distance" not in result.columns
+    assert "payment_type" not in result.columns
 
     assert "vendor_id" in result.columns
     assert "pickup_datetime" in result.columns
     assert "dropoff_datetime" in result.columns
+    assert "payment_type_id" in result.columns
     assert "trip_distance_miles" in result.columns
     assert "airport_fee" in result.columns
 
     assert result.schema["passenger_count"].dataType == IntegerType()
     assert result.schema["rate_code_id"].dataType == IntegerType()
-    assert result.schema["payment_type"].dataType == IntegerType()
+    assert result.schema["payment_type_id"].dataType == IntegerType()
 
 def test_cast_and_rename_values(spark):
     df = spark.createDataFrame(
@@ -179,7 +181,7 @@ def test_cast_and_rename_values(spark):
 
     assert result["passenger_count"] == 2
     assert result["rate_code_id"] == 1
-    assert result["payment_type"] == 3
+    assert result["payment_type_id"] == 3
 
 def test_validate_accepts_valid_record(
     spark,
@@ -231,7 +233,7 @@ def test_validate_rejects_null_required_columns(
         ("vendor_id", 99),
         ("rate_code_id", 99),
         ("store_and_fwd_flag", "X"),
-        ("payment_type", 99),
+        ("payment_type_id", 99),
     ],
 )
 def test_validate_rejects_invalid_categorical_values(
@@ -297,7 +299,7 @@ def test_validate_accepts_null_optional_columns(
     record["vendor_id"] = None
     record["rate_code_id"] = None
     record["store_and_fwd_flag"] = None
-    record["payment_type"] = None
+    record["payment_type_id"] = None
     record["passenger_count"] = None
     record["trip_distance_miles"] = None
     record["extra"] = None

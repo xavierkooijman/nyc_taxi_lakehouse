@@ -1,24 +1,25 @@
 storage:
   paths:
-    bronze_taxi_zones: bronze/taxi_zones/taxi_zone_lookup.csv
+    bronze_taxi_zones: "bronze/taxi_zones/taxi_zone_lookup.csv"
   tables:
-    silver_taxi_zones: silver.taxi_zones
+    silver_taxi_zones: "silver.taxi_zones"
+    gold_taxi_zones: "gold.dim_location"
 
 silver:
   quality:
     valid_boroughs:
-      - Bronx
-      - Brooklyn
-      - EWR
-      - Manhattan
-      - N/A
-      - Queens
+      - "Bronx"
+      - "Brooklyn"
+      - "EWR"
+      - "Manhattan"
+      - "N/A"
+      - "Queens"
       - "Staten Island"
-      - Unknown
+      - "Unknown"
     valid_service_zones:
-      - EWR
-      - Airports
-      - N/A
+      - "EWR"
+      - "Airports"
+      - "N/A"
       - "Yellow Zone"
       - "Boro Zone"
     location_id_range: [1, 265]

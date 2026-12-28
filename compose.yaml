@@ -97,7 +97,7 @@ services:
       CATALOG_S3_ENDPOINT: http://object-store:9000
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
     volumes:
-      - rest_data:/data
+      - rest_data:/tmp
 
   object-store:
     image: rustfs/rustfs:1.0.7
