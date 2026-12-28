@@ -36,12 +36,13 @@ def cast_and_rename(df: DataFrame) -> DataFrame:
         .withColumnRenamed("RatecodeID", "rate_code_id")
         .withColumnRenamed("PULocationID", "pickup_location_id")
         .withColumnRenamed("DOLocationID", "dropoff_location_id")
+        .withColumnRenamed("payment_type", "payment_type_id")
         .withColumnRenamed("Airport_fee", "airport_fee")
         .withColumnRenamed("trip_distance", "trip_distance_miles")
         # cast to correct types
         .withColumn("passenger_count", F.col("passenger_count").cast(IntegerType()))
         .withColumn("rate_code_id", F.col("rate_code_id").cast(IntegerType()))
-        .withColumn("payment_type", F.col("payment_type").cast(IntegerType()))
+        .withColumn("payment_type_id", F.col("payment_type_id").cast(IntegerType()))
     )
 
 def get_valid_location_ids(spark: SparkSession, storage_cfg: StorageConfig) -> list[int]:
@@ -84,8 +85,8 @@ def validate(
             | F.col("store_and_fwd_flag").isin(categorical_values.store_and_fwd_flag)
         )
         & (
-            F.col("payment_type").isNull()
-            | F.col("payment_type").isin(categorical_values.payment_type)
+            F.col("payment_type_id").isNull()
+            | F.col("payment_type_id").isin(categorical_values.payment_type_id)
         )
     )
 
@@ -204,8 +205,6 @@ def write_to_silver(
     spark: SparkSession,
     df: DataFrame,
     table_name: str,
-    year: int,
-    month: int,
 ) -> int:
 
     namespace, _ = table_name.split(".")
@@ -222,7 +221,7 @@ def write_to_silver(
             store_and_fwd_flag STRING,
             pickup_location_id INT,
             dropoff_location_id INT,
-            payment_type INT,
+            payment_type_id INT,
             fare_amount DOUBLE,
             extra DOUBLE,
             mta_tax DOUBLE,
@@ -245,19 +244,11 @@ def write_to_silver(
         )
     """)
 
-    start_ts = F.make_timestamp(F.lit(year), F.lit(month), F.lit(1), F.lit(0), F.lit(0), F.lit(0))
-    next_month_ts = F.add_months(start_ts, 1)
-
-    condition = (
-        (F.col("pickup_datetime") >= start_ts)
-        & (F.col("pickup_datetime") < next_month_ts)
-    )
-
     df = df.persist()
 
     count = df.count()
 
-    df.writeTo(table_name).overwrite(condition)
+    df.writeTo(table_name).overwritePartitions()
 
     df.unpersist()
 
@@ -269,7 +260,7 @@ def main(year: int, month: int) -> None:
 
     spark = (
         SparkSession.builder
-        .appName("NYC Taxi Pipeline")
+        .appName("NYC Yellow Taxi Pipeline")
         .getOrCreate()
     )
 
@@ -303,8 +294,6 @@ def main(year: int, month: int) -> None:
         spark,
         enriched_df,
         storage_cfg.tables.silver_yellow_taxi,
-        year,
-        month
     )
 
     spark.stop()

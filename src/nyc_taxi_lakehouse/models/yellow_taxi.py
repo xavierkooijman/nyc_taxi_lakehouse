@@ -7,6 +7,8 @@ class Paths(ConfigBase):
 
 class Tables(ConfigBase):
     silver_yellow_taxi: TableName
+    gold_yellow_taxi: TableName
+    gold_dim_location: TableName
 
 class StorageConfig(ConfigBase):
     paths: Paths
@@ -31,7 +33,7 @@ class CategoricalValues(ConfigBase):
     vendor_id: list[int]
     rate_code_id: list[int]
     store_and_fwd_flag: list[str]
-    payment_type: list[int]
+    payment_type_id: list[int]
 
 class QualityConfig(ConfigBase):
     thresholds: QualityThresholds
@@ -40,6 +42,15 @@ class QualityConfig(ConfigBase):
 class SilverConfig(ConfigBase):
     quality: QualityConfig
 
+class MappingsConfig(ConfigBase):
+    vendor_id: dict[int, str]
+    rate_code_id: dict[int, str | None]
+    payment_type_id: dict[int, str | None]
+
+class GoldConfig(ConfigBase):
+    mappings: MappingsConfig
+
 class YellowTaxiConfig(ConfigBase):
     storage: StorageConfig
     silver: SilverConfig
+    gold: GoldConfig
