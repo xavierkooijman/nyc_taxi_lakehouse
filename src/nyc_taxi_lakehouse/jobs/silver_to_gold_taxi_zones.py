@@ -1,8 +1,14 @@
+import logging
+from time import perf_counter
+
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from nyc_taxi_lakehouse.models.taxi_zones import TaxiZonesConfig
+from nyc_taxi_lakehouse.observability.logging import configure_logging
 from nyc_taxi_lakehouse.utils.config import load_config
+
+logger = logging.getLogger(__name__)
 
 
 def read_silver(spark: SparkSession, table_name: str) -> DataFrame:
@@ -43,25 +49,94 @@ def write_to_gold(spark: SparkSession, df: DataFrame, table_name: str) -> int:
     return count
 
 def main():
-    cfg = load_config("taxi_zones_config.yml", TaxiZonesConfig)
 
-    spark = (
-        SparkSession.builder
-        .appName("NYC Taxi Zones Pipeline")
-        .getOrCreate()
-    )
+    try:
+        spark = None
+        configure_logging(logger)
+        logger.info("job_started")
+        start = perf_counter()
 
-    df = read_silver(spark, cfg.storage.tables.silver_taxi_zones)
+        cfg = load_config("taxi_zones_config.yml", TaxiZonesConfig)
+        tables = cfg.storage.tables
 
-    df = add_surrogate_key(df)
+        spark = (
+            SparkSession.builder
+            .appName("NYC Taxi Zones Pipeline")
+            .getOrCreate()
+        )
 
-    count = write_to_gold(
-        spark,
-        df,
-        cfg.storage.tables.gold_taxi_zones
-    )
+        logger.info(
+            "silver_read_started",
+            extra={
+                "fields": {
+                    "source_table": tables.silver_taxi_zones
+                }
+            }
+        )
 
-    spark.stop()
+        df = read_silver(spark, tables.silver_taxi_zones)
+
+        rows_in = df.count()
+
+        logger.info(
+            "silver_read_completed",
+            extra={
+                "fields": {
+                    "source_table": tables.silver_taxi_zones,
+                    "rows_in": rows_in
+                }
+            }
+        )
+
+        df = add_surrogate_key(df)
+
+        logger.info(
+            "gold_write_started",
+            extra={
+                "fields": {
+                    "target_table": tables.gold_taxi_zones
+                }
+            }
+        )
+
+        rows_out = write_to_gold(
+            spark,
+            df,
+            tables.gold_taxi_zones
+        )
+
+        logger.info(
+            "gold_write_completed",
+            extra={
+                "fields": {
+                    "target_table": tables.gold_taxi_zones,
+                    "rows_out": rows_out
+                }
+            }
+        )
+
+        rows_dropped = rows_in - rows_out
+        duration_seconds = round(perf_counter() - start, 2)
+
+        logger.info(
+            "job_completed",
+            extra={
+                "fields": {
+                    "rows_in": rows_in,
+                    "rows_out": rows_out,
+                    "rows_dropped": rows_dropped,
+                    "duration_seconds": duration_seconds
+                }
+            }
+        )
+
+    except Exception:
+        logger.exception("job_failed")
+        raise
+
+    finally:
+        if spark is not None:
+            spark.stop()
 
 
 if __name__ == "__main__":

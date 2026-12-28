@@ -1,10 +1,16 @@
 import argparse
+import logging
+from collections.abc import Mapping
+from time import perf_counter
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from nyc_taxi_lakehouse.models.yellow_taxi import MappingsConfig, YellowTaxiConfig
+from nyc_taxi_lakehouse.observability.logging import configure_logging
 from nyc_taxi_lakehouse.utils.config import load_config
+
+logger = logging.getLogger(__name__)
 
 
 def read_silver(spark: SparkSession, table_name: str, year: int, month: int) -> DataFrame:
@@ -41,7 +47,7 @@ def apply_mapping(
     df: DataFrame,
     source_column: str,
     target_column: str,
-    mapping: dict[int, str | None],
+    mapping: Mapping[int, str | None],
 ) -> DataFrame:
     mapping_expr = F.create_map(
         *[
@@ -131,26 +137,115 @@ def write_to_gold(
 
 def main(year: int, month: int):
 
-    cfg = load_config("yellow_taxi_config.yml", YellowTaxiConfig)
-    tables = cfg.storage.tables
+    try:
+        spark = None
+        configure_logging(logger)
+        logger.info(
+            "job_started",
+            extra={
+                "fields": {
+                    "year": year,
+                    "month": month
+                }
+            }
+        )
+    
+        start = perf_counter()
 
-    spark = (
-        SparkSession.builder
-        .appName("NYC Yellow Taxi Pipeline")
-        .getOrCreate()
-    )
+        cfg = load_config("yellow_taxi_config.yml", YellowTaxiConfig)
+        tables = cfg.storage.tables
 
-    yellow_taxi_df = read_silver(spark, tables.silver_yellow_taxi, year, month)
+        spark = (
+            SparkSession.builder
+            .appName("NYC Yellow Taxi Pipeline")
+            .getOrCreate()
+        )
 
-    locations_df = load_dim_location(spark, tables.gold_dim_location)
+        logger.info(
+            "silver_read_started",
+            extra={
+                "fields": {
+                    "year": year,
+                    "month": month,
+                    "source_table": tables.silver_yellow_taxi
+                }
+            }
+        )
 
-    df = add_dim_location_sks(yellow_taxi_df, locations_df)
+        yellow_taxi_df = read_silver(spark, tables.silver_yellow_taxi, year, month)
 
-    df = convert_categorical_codes(df, cfg.gold.mappings)
+        rows_in = yellow_taxi_df.count()
 
-    count = write_to_gold(spark, df, tables.gold_yellow_taxi)
+        logger.info(
+            "silver_read_completed",
+            extra={
+                "fields": {
+                    "year": year,
+                    "month": month,
+                    "source_table": tables.silver_yellow_taxi,
+                    "rows_in": rows_in
+                }
+            }
+        )
 
-    spark.stop()
+        locations_df = load_dim_location(spark, tables.gold_dim_location)
+
+        df = add_dim_location_sks(yellow_taxi_df, locations_df)
+
+        df = convert_categorical_codes(df, cfg.gold.mappings)
+
+        logger.info(
+            "gold_write_started",
+            extra={
+                "fields": {
+                    "year": year,
+                    "month": month,
+                    "target_table": tables.gold_yellow_taxi
+                }
+            }
+        )
+
+        rows_out = write_to_gold(spark, df, tables.gold_yellow_taxi)
+
+        logger.info(
+            "gold_write_completed",
+            extra={
+                "fields": {
+                    "year": year,
+                    "month": month,
+                    "target_table": tables.gold_yellow_taxi,
+                    "rows_out": rows_out
+                }
+            }
+        )
+
+        rows_dropped = rows_in - rows_out
+        duration_seconds = round(perf_counter() - start, 2)
+
+        logger.info(
+            "job_completed",
+            extra={
+                "fields": {
+                    "year": year, 
+                    "month": month,
+                    "rows_in": rows_in,
+                    "rows_out": rows_out,
+                    "rows_dropped": rows_dropped,
+                    "duration_seconds": duration_seconds
+                }
+            }
+        )
+
+    except Exception:
+        logger.exception(
+            "job_failed",
+            extra={"fields": {"year": year, "month": month}},
+        )
+        raise
+    
+    finally:
+        if spark is not None:
+            spark.stop()
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Silver to Gold job for NYC Yellow Taxi data")
