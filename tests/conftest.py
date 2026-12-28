@@ -9,6 +9,7 @@ def spark():
         .master("local[2]")
         .appName("nyc-taxi-tests")
         .config("spark.ui.enabled", "false")
+        .config("spark.sql.shuffle.partitions", "2")
         .getOrCreate()
     )
 
