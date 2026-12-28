@@ -297,11 +297,7 @@ def main(year: int, month: int) -> None:
         cfg.silver.quality
     )
 
-    enriched_df = add_derived_columns(
-        valid_df,
-        year,
-        month,
-    )
+    enriched_df = add_derived_columns(valid_df)
 
     count = write_to_silver(
         spark,

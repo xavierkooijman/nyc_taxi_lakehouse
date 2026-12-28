@@ -41,7 +41,7 @@ RUN uv python install 3.14 \
  && uv sync --locked --no-dev --no-install-project
 
  ENV VIRTUAL_ENV=/opt/venv \
-    PATH="/opt/venv/bin:${PATH}" \
+    PATH="/opt/venv/bin:/opt/spark/bin:${PATH}" \
     PYSPARK_PYTHON=/opt/venv/bin/python \
     PYSPARK_DRIVER_PYTHON=/opt/venv/bin/python \
     PYTHONPATH=/app/src
@@ -59,6 +59,8 @@ FROM runtime AS test
 USER root
 
 RUN uv sync --locked --no-install-project --no-dev --group test
+
+COPY tests/ /app/tests/
 
 ENV PYTHONPATH=/app/src:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
 

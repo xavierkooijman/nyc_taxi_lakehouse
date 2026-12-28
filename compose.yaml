@@ -3,6 +3,7 @@ services:
     build: 
       context: .
       dockerfile: docker/spark/Dockerfile
+      target: runtime
     container_name: spark-submiter
     networks:
       spark_net:
@@ -21,7 +22,6 @@ services:
     ports:
       - 4040:4040
     volumes:
-      - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
       - ./src:/app/src
       - ./config:/app/config
   spark-tests:
@@ -42,6 +42,7 @@ services:
     build: 
       context: .
       dockerfile: docker/spark/Dockerfile
+      target: base
     container_name: spark-master
     command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
     environment:
@@ -49,8 +50,6 @@ services:
     ports:
       - 8080:8080
       - 7077:7077
-    volumes:
-      - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
     networks:
       spark_net:
 
@@ -58,6 +57,7 @@ services:
     build: 
       context: .
       dockerfile: docker/spark/Dockerfile
+      target: runtime
     command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
     environment:
       SPARK_NO_DAEMONIZE: "true"
@@ -74,7 +74,8 @@ services:
       create-bucket:
         condition: service_completed_successfully
     volumes:
-      - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
+      - ./src:/app/src
+      - ./config:/app/config
     deploy:
       replicas: 2
     networks:
