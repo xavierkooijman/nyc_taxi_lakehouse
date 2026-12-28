@@ -74,7 +74,7 @@ def main():
 
     spark = (
         SparkSession.builder
-        .appName("NYC Taxi Pipeline")
+        .appName("NYC Taxi Zones Pipeline")
         .getOrCreate()
     )
 

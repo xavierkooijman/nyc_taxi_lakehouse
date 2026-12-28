@@ -6,6 +6,7 @@ class Paths(ConfigBase):
 
 class Tables(ConfigBase):
     silver_taxi_zones: TableName
+    gold_taxi_zones: TableName
 
 class StorageConfig(ConfigBase):
     paths: Paths

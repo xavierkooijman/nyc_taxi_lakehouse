@@ -15,7 +15,8 @@ def valid_config():
                 "bronze_taxi_zones": "bronze/taxi_zones"
             },
             "tables": {
-                "silver_taxi_zones": "silver.taxi_zones"
+                "silver_taxi_zones": "silver.taxi_zones",
+                "gold_taxi_zones": "gold.dim_location"
             },
         },
         "silver": {
