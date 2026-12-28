@@ -1,4 +1,4 @@
-# Yellow Taxi NYC Dataset Documentation
+# Yellow Taxi Dataset Documentation
 
 ## Overview
 
@@ -32,7 +32,7 @@
 | extra | Double | Miscellaneous extras and surcharges | Measure | 0-5 |
 | mta_tax | Double | MTA Tax amount | Measure | 0-2 |
 | tip_amount | Double | Tip amount – This field is automatically populated for credit card tips. Cash tips are not included. | Measure | 0-10 |
-| tolls_amount | Double | Tolls amount | Measure | 0-5 |
+| tolls_amount | Double | Tolls amount charged | Measure | 0-5 |
 | improvement_surcharge | Double | Improvement surcharge amount | Measure | 0-2 |
 | total_amount | Double | Total amount charged | Measure | 0-100 |
 | congestion_surcharge | Double | Congestion surcharge amount | Measure | 0-3 |

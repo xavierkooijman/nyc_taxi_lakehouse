@@ -11,11 +11,11 @@
 ## Current capabilities
 
 - [ ] Raw NYC Yellow Taxi dataset ingestion
-- [ ] Silver layer: data cleaning, validation, and quality checks
-- [ ] Gold layer: analytical datasets and aggregations
+- [x] Silver layer: data cleaning, validation, and quality checks
+- [x] Gold layer: yellow taxi trips fact and location dimension
 - [ ] Airflow orchestration
-- [ ] Unit and integration tests (`pytest`)
-- [ ] CI workflow on push and pull request: lint (`ruff`), type check (`mypy`), tests (`pytest`)
+- [x] Unit and integration tests (`pytest`)
+- [x] CI workflow on push and pull request: lint (`ruff`), type check (`mypy`), tests (`pytest`)
 
 ## Technology stack
 
