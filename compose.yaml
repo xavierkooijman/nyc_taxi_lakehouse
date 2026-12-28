@@ -1,7 +1,9 @@
 services:
   spark-submiter:
     build: 
-      context: ./docker/spark
+      context: .
+      dockerfile: docker/spark/Dockerfile
+      target: runtime
     container_name: spark-submiter
     networks:
       spark_net:
@@ -20,11 +22,27 @@ services:
     ports:
       - 4040:4040
     volumes:
-      - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
+      - ./src:/app/src
+      - ./config:/app/config
+  spark-tests:
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+      target: test
+    container_name: spark-tests
+    networks:
+      spark_net:
+    command: ["pytest", "-v", "tests/unit"]
+    volumes:
+      - ./src:/app/src
+      - ./tests:/app/tests
+      - ./config:/app/config
   
   spark-master:
-    build:
-      context: ./docker/spark
+    build: 
+      context: .
+      dockerfile: docker/spark/Dockerfile
+      target: base
     container_name: spark-master
     command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
     environment:
@@ -32,14 +50,14 @@ services:
     ports:
       - 8080:8080
       - 7077:7077
-    volumes:
-      - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
     networks:
       spark_net:
 
   spark-worker:
-    build:
-      context: ./docker/spark
+    build: 
+      context: .
+      dockerfile: docker/spark/Dockerfile
+      target: runtime
     command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
     environment:
       SPARK_NO_DAEMONIZE: "true"
@@ -56,7 +74,8 @@ services:
       create-bucket:
         condition: service_completed_successfully
     volumes:
-      - ./src/nyc_taxi_lakehouse/jobs:/home/spark/jobs
+      - ./src:/app/src
+      - ./config:/app/config
     deploy:
       replicas: 2
     networks:
@@ -77,6 +96,8 @@ services:
       CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
       CATALOG_S3_ENDPOINT: http://object-store:9000
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    volumes:
+      - rest_data:/data
 
   object-store:
     image: rustfs/rustfs:1.0.7
@@ -94,6 +115,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    volumes:
+      - rustfs_data:/data
 
   create-bucket:
     image: rustfs/rustfs:1.0.7
@@ -106,11 +129,16 @@ services:
     entrypoint: /bin/sh
     command:
       - -c
-      - >-
-        curl -sf -o /dev/null --aws-sigv4 aws:amz:us-east-1:s3 --user ${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}
-        --head http://object-store:9000/warehouse ||
-        curl -sSf --aws-sigv4 aws:amz:us-east-1:s3 --user ${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}
-        -X PUT http://object-store:9000/warehouse
+      - |
+        for b in bronze warehouse; do
+          curl -sf -o /dev/null --aws-sigv4 aws:amz:us-east-1:s3 --user ${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY} \
+            --head http://object-store:9000/$$b ||
+          curl -sSf --aws-sigv4 aws:amz:us-east-1:s3 --user ${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY} \
+            -X PUT http://object-store:9000/$$b
+        done
+volumes:
+  rustfs_data:
+  rest_data:
 networks:
   spark_net:
 
