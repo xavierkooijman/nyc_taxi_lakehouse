@@ -51,7 +51,7 @@ def valid_config():
                     6: "Myle Technologies Inc",
                     7: "Helix",
                 },
-                "ratecode_id": {
+                "rate_code_id": {
                     1: "Standard rate",
                     2: "JFK",
                     3: "Newark",
