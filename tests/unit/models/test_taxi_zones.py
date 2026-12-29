@@ -11,30 +11,43 @@ from nyc_taxi_lakehouse.models.taxi_zones import (
 def valid_config():
     return {
         "storage": {
+            "buckets": {
+                "bronze": "bronze",
+            },
             "paths": {
-                "bronze_taxi_zones": "bronze/taxi_zones"
+                "bronze_taxi_zones": "taxi_zones/taxi_zone_lookup.csv",
             },
             "tables": {
                 "silver_taxi_zones": "silver.taxi_zones",
-                "gold_taxi_zones": "gold.dim_location"
+                "gold_taxi_zones": "gold.dim_location",
             },
+        },
+        "source": {
+            "taxi_zones_url": (
+                "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv"
+            ),
         },
         "silver": {
             "quality": {
                 "valid_boroughs": [
-                    "Manhattan",
-                    "Brooklyn",
-                    "Queens",
                     "Bronx",
+                    "Brooklyn",
                     "EWR",
+                    "Manhattan",
+                    "N/A",
+                    "Queens",
+                    "Staten Island",
+                    "Unknown",
                 ],
                 "valid_service_zones": [
+                    "EWR",
+                    "Airports",
+                    "N/A",
                     "Yellow Zone",
                     "Boro Zone",
-                    "Airports",
                 ],
                 "location_id_range": [1, 265],
-            }
+            },
         },
     }
 
@@ -43,7 +56,14 @@ def test_valid_config(valid_config):
     config = TaxiZonesConfig.model_validate(valid_config)
 
     assert isinstance(config, TaxiZonesConfig)
+
+    assert config.storage.buckets.bronze == "bronze"
+    assert config.storage.paths.bronze_taxi_zones == (
+        "taxi_zones/taxi_zone_lookup.csv"
+    )
     assert config.storage.tables.silver_taxi_zones == "silver.taxi_zones"
+    assert config.storage.tables.gold_taxi_zones == "gold.dim_location"
+
     assert config.silver.quality.location_id_range == (1, 265)
 
 

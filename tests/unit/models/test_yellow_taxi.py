@@ -8,15 +8,23 @@ from nyc_taxi_lakehouse.models.yellow_taxi import YellowTaxiConfig
 def valid_config():
     return {
         "storage": {
+            "buckets": {
+                "bronze": "bronze",
+            },
             "paths": {
-                "bronze_yellow_taxi": "bronze/yellow_taxi",
-                "bronze_taxi_zones": "bronze/taxi_zones/taxi_zone_lookup.csv",
+                "bronze_yellow_taxi": "yellow_taxi",
+                "bronze_taxi_zones": "taxi_zones/taxi_zone_lookup.csv",
             },
             "tables": {
                 "silver_yellow_taxi": "silver.yellow_taxi",
                 "gold_yellow_taxi": "gold.fct_yellow_taxi_trips",
                 "gold_dim_location": "gold.dim_location",
             },
+        },
+        "source": {
+            "yellow_taxi_url_without_date": (
+                "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_"
+            ),
         },
         "silver": {
             "quality": {
@@ -41,7 +49,7 @@ def valid_config():
                     "store_and_fwd_flag": ["Y", "N"],
                     "payment_type_id": [0, 1, 2, 3, 4, 5, 6],
                 },
-            }
+            },
         },
         "gold": {
             "mappings": {
@@ -69,7 +77,7 @@ def valid_config():
                     5: None,
                     6: "Voided trip",
                 },
-            }
+            },
         },
     }
 
@@ -78,10 +86,14 @@ def test_valid_config(valid_config):
     config = YellowTaxiConfig.model_validate(valid_config)
 
     assert isinstance(config, YellowTaxiConfig)
-    assert config.storage.tables.silver_yellow_taxi == "silver.yellow_taxi"
+    assert config.storage.buckets.bronze == "bronze"
+    assert config.storage.paths.bronze_yellow_taxi == "yellow_taxi"
 
     assert config.silver.quality.thresholds.max_passenger_count == 8
     assert config.silver.quality.categorical_values.vendor_id == [1, 2, 6, 7]
+
+    assert config.gold.mappings.rate_code_id[99] is None
+    assert config.gold.mappings.payment_type_id[5] is None
 
 
 def test_missing_required_field(valid_config):

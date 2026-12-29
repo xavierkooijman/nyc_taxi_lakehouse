@@ -1,6 +1,7 @@
 import argparse
 import logging
 from collections.abc import Mapping
+from pathlib import Path
 from time import perf_counter
 
 from pyspark.sql import DataFrame, SparkSession
@@ -135,7 +136,7 @@ def write_to_gold(
 
     return count
 
-def main(year: int, month: int):
+def main(cfg: YellowTaxiConfig, year: int, month: int):
 
     try:
         spark = None
@@ -152,7 +153,6 @@ def main(year: int, month: int):
     
         start = perf_counter()
 
-        cfg = load_config("yellow_taxi_config.yml", YellowTaxiConfig)
         tables = cfg.storage.tables
 
         spark = (
@@ -251,5 +251,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Silver to Gold job for NYC Yellow Taxi data")
     parser.add_argument("--year", type=int, required=True, help="4-digit year (e.g. 2024)")
     parser.add_argument("--month", type=int, required=True, help="Month 1-12")
+    parser.add_argument(
+        "--config",
+        type=str,
+        default="config/yellow_taxi_config.yml",
+        help="Path for the pipeline configuration file",
+    )
     args = parser.parse_args()
-    main(args.year, args.month)
+
+    cfg = load_config(Path(args.config), YellowTaxiConfig)
+    main(cfg, args.year, args.month)

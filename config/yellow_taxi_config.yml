@@ -1,11 +1,16 @@
 storage:
+  buckets:
+    bronze: "bronze"
   paths:
-    bronze_yellow_taxi: "bronze/yellow_taxi"
-    bronze_taxi_zones: "bronze/taxi_zones/taxi_zone_lookup.csv"
+    bronze_yellow_taxi: "yellow_taxi"
+    bronze_taxi_zones: "taxi_zones/taxi_zone_lookup.csv"
   tables:
     silver_yellow_taxi: "silver.yellow_taxi"
     gold_yellow_taxi: "gold.fct_yellow_taxi_trips"
     gold_dim_location: "gold.dim_location"
+
+source:
+  yellow_taxi_url_without_date: "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_"
 
 silver:
   quality:

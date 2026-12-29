@@ -1,5 +1,6 @@
 import argparse
 import logging
+from pathlib import Path
 from time import perf_counter
 
 from pyspark.sql import DataFrame, SparkSession
@@ -24,7 +25,7 @@ def read_bronze_yellow_taxi(
     storage_cfg: StorageConfig,
 ) -> DataFrame:
 
-    path = f"s3a://{storage_cfg.paths.bronze_yellow_taxi}/year={year}/month={month}"
+    path = f"s3a://{storage_cfg.buckets.bronze}/{storage_cfg.paths.bronze_yellow_taxi}/year={year}/month={month}"
 
     return spark.read.schema(BRONZE_YELLOW_TAXI).format("parquet").load(path)
 
@@ -259,7 +260,7 @@ def write_to_silver(
 
     return count
 
-def main(year: int, month: int) -> None:
+def main(cfg: YellowTaxiConfig , year: int, month: int) -> None:
 
     try:
         spark = None
@@ -276,7 +277,6 @@ def main(year: int, month: int) -> None:
 
         start = perf_counter()
 
-        cfg = load_config("yellow_taxi_config.yml", YellowTaxiConfig)
         storage_cfg = cfg.storage
 
         spark = (
@@ -397,5 +397,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Bronze to Silver job for NYC Yellow Taxi data")
     parser.add_argument("--year", type=int, required=True, help="4-digit year (e.g. 2024)")
     parser.add_argument("--month", type=int, required=True, help="Month 1-12")
+    parser.add_argument(
+        "--config",
+        type=str,
+        default="config/yellow_taxi_config.yml",
+        help="Path for the pipeline configuration file",
+    )
     args = parser.parse_args()
-    main(args.year, args.month)
+
+    cfg = load_config(Path(args.config), YellowTaxiConfig)
+    main(cfg, args.year, args.month)

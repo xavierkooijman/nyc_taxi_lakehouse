@@ -1,4 +1,6 @@
+import argparse
 import logging
+from pathlib import Path
 from time import perf_counter
 
 from pyspark.sql import DataFrame, SparkSession
@@ -15,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 def read_bronze_taxi_zones(spark: SparkSession, storage_cfg: StorageConfig) -> DataFrame:
 
-    path = f"s3a://{storage_cfg.paths.bronze_taxi_zones}"
+    path = f"s3a://{storage_cfg.buckets.bronze}/{storage_cfg.paths.bronze_taxi_zones}"
     return spark.read.schema(TAXI_ZONES).format("csv").load(path)
 
 def rename(df: DataFrame) -> DataFrame:
@@ -73,7 +75,7 @@ def write_to_silver(spark: SparkSession, df: DataFrame, table_name: str) -> int:
 
     return count
 
-def main():
+def main(cfg: TaxiZonesConfig):
 
     try:
         spark = None
@@ -81,7 +83,6 @@ def main():
         logger.info("job_started")
         start = perf_counter()
 
-        cfg = load_config("taxi_zones_config.yml", TaxiZonesConfig)
         storage_cfg = cfg.storage
 
         spark = (
@@ -164,4 +165,14 @@ def main():
             spark.stop()
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Bronze to Silver job for Taxi Zones data")
+    parser.add_argument(
+        "--config",
+        type=str,
+        default="config/taxi_zones_config.yml",
+        help="Path for the pipeline configuration file",
+    )
+    args = parser.parse_args()
+
+    cfg = load_config(Path(args.config), TaxiZonesConfig)
+    main(cfg)

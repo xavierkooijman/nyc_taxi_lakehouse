@@ -1,9 +1,14 @@
 storage:
+  buckets:
+    bronze: "bronze"
   paths:
-    bronze_taxi_zones: "bronze/taxi_zones/taxi_zone_lookup.csv"
+    bronze_taxi_zones: "taxi_zones/taxi_zone_lookup.csv"
   tables:
     silver_taxi_zones: "silver.taxi_zones"
     gold_taxi_zones: "gold.dim_location"
+
+source:
+  taxi_zones_url: "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv"
 
 silver:
   quality:

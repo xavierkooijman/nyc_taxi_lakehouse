@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 import yaml
 from pydantic import BaseModel, ValidationError
@@ -11,9 +13,7 @@ class ExampleConfig(BaseModel):
 
 
 @pytest.fixture
-def yaml_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
-
+def yaml_file(tmp_path):
     data = {
         "name": "nyc-taxi",
         "version": 1,
@@ -24,20 +24,19 @@ def yaml_file(tmp_path, monkeypatch):
     with file_path.open("w") as f:
         yaml.safe_dump(data, f)
 
-    return file_path
+    return Path(file_path)
 
 
 def test_load_config(yaml_file):
-    result = config.load_config("test.yml", ExampleConfig)
+    result = config.load_config(yaml_file, ExampleConfig)
 
     assert result == ExampleConfig(name="nyc-taxi", version=1)
 
 
-def test_load_config_missing_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+def test_load_config_missing_file():
 
     with pytest.raises(FileNotFoundError):
-        config.load_config("missing.yml", ExampleConfig)
+        config.load_config(Path("missing.yml"), ExampleConfig)
 
 
 def test_load_config_invalid_data(yaml_file):
@@ -45,11 +44,11 @@ def test_load_config_invalid_data(yaml_file):
         yaml.safe_dump({"name": "nyc-taxi", "version": "invalid"}, f)
 
     with pytest.raises(ValidationError):
-        config.load_config("test.yml", ExampleConfig)
+        config.load_config(yaml_file, ExampleConfig)
 
 
 def test_load_config_invalid_yaml(yaml_file):
     yaml_file.write_text("name: [invalid yaml")
 
     with pytest.raises(yaml.YAMLError):
-        config.load_config("test.yml", ExampleConfig)
+        config.load_config(yaml_file, ExampleConfig)
