@@ -1,4 +1,6 @@
+import argparse
 import logging
+from pathlib import Path
 from time import perf_counter
 
 from pyspark.sql import DataFrame, SparkSession
@@ -48,7 +50,7 @@ def write_to_gold(spark: SparkSession, df: DataFrame, table_name: str) -> int:
 
     return count
 
-def main():
+def main(cfg: TaxiZonesConfig):
 
     try:
         spark = None
@@ -56,7 +58,6 @@ def main():
         logger.info("job_started")
         start = perf_counter()
 
-        cfg = load_config("taxi_zones_config.yml", TaxiZonesConfig)
         tables = cfg.storage.tables
 
         spark = (
@@ -140,4 +141,14 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Silver to Gold job for Taxi Zones data")
+    parser.add_argument(
+        "--config",
+        type=str,
+        default="config/taxi_zones_config.yml",
+        help="Path for the pipeline configuration file",
+    )
+    args = parser.parse_args()
+
+    cfg = load_config(Path(args.config), TaxiZonesConfig)
+    main(cfg)

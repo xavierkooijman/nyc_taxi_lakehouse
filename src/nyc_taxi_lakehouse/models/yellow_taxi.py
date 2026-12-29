@@ -1,6 +1,9 @@
 from nyc_taxi_lakehouse.models.base import ConfigBase, TableName
 
 
+class Buckets(ConfigBase):
+    bronze: str
+
 class Paths(ConfigBase):
     bronze_yellow_taxi: str
     bronze_taxi_zones: str
@@ -11,8 +14,12 @@ class Tables(ConfigBase):
     gold_dim_location: TableName
 
 class StorageConfig(ConfigBase):
+    buckets: Buckets
     paths: Paths
     tables: Tables
+
+class SourceConfig(ConfigBase):
+    yellow_taxi_url_without_date: str
 
 class QualityThresholds(ConfigBase):
     min_passenger_count: int
@@ -52,5 +59,6 @@ class GoldConfig(ConfigBase):
 
 class YellowTaxiConfig(ConfigBase):
     storage: StorageConfig
+    source: SourceConfig
     silver: SilverConfig
     gold: GoldConfig
